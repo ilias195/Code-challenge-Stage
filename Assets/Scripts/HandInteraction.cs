@@ -3,11 +3,8 @@ using UnityEngine;
 [RequireComponent(typeof(HandInput))]
 public class HandInteraction : MonoBehaviour
 {
-    [Header("Detection Settings")]
     [SerializeField] private float grabRadius = 0.15f;
     [SerializeField] private LayerMask interactableLayer;
-
-    [Header("Equipment")]
     [SerializeField] private EquipmentSlot equipmentSlot;
 
     private HandInput handInput;
@@ -21,18 +18,28 @@ public class HandInteraction : MonoBehaviour
     {
         handInput.GrabPressed += TryGrab;
         handInput.GrabReleased += TryRelease;
-
         handInput.UsePressed += TryUse;
         handInput.UseReleased += TryStopUse;
+        handInput.ModePressed += TryChangeMode;
     }
 
     private void OnDisable()
     {
         handInput.GrabPressed -= TryGrab;
         handInput.GrabReleased -= TryRelease;
-
         handInput.UsePressed -= TryUse;
         handInput.UseReleased -= TryStopUse;
+        handInput.ModePressed -= TryChangeMode;
+    }
+
+    private Collider[] GetNearbyObjects()
+    {
+        return Physics.OverlapSphere(
+            transform.position,
+            grabRadius,
+            interactableLayer,
+            QueryTriggerInteraction.Ignore
+        );
     }
 
     private void TryGrab()
@@ -40,12 +47,30 @@ public class HandInteraction : MonoBehaviour
         if (equipmentSlot.IsOccupied)
             return;
 
-        EquipmentItem item = FindNearestObject();
+        EquipmentItem nearestItem = null;
+        float nearestDistance = float.MaxValue;
 
-        if (item != null)
+        foreach (Collider collider in GetNearbyObjects())
         {
-            equipmentSlot.TryEquip(item);
+            EquipmentItem item = collider.GetComponentInParent<EquipmentItem>();
+
+            if (item == null || item.IsEquipped)
+                continue;
+
+            float distance = Vector3.Distance(
+                transform.position,
+                collider.ClosestPoint(transform.position)
+            );
+
+            if (distance < nearestDistance)
+            {
+                nearestItem = item;
+                nearestDistance = distance;
+            }
         }
+
+        if (nearestItem != null)
+            equipmentSlot.TryEquip(nearestItem);
     }
 
     private void TryRelease()
@@ -58,50 +83,33 @@ public class HandInteraction : MonoBehaviour
         if (equipmentSlot.IsOccupied)
         {
             equipmentSlot.CurrentItem.Use();
+            return;
+        }
+
+        foreach (Collider collider in GetNearbyObjects())
+        {
+            DoorSystem door = collider.GetComponentInParent<DoorSystem>();
+
+            if (door != null)
+            {
+                door.Interact();
+                return;
+            }
         }
     }
 
     private void TryStopUse()
     {
         if (equipmentSlot.IsOccupied)
-        {
             equipmentSlot.CurrentItem.StopUse();
-        }
     }
 
-    private EquipmentItem FindNearestObject()
+    private void TryChangeMode()
     {
-        Collider[] nearbyObjects = Physics.OverlapSphere(
-            transform.position,
-            grabRadius,
-            interactableLayer,
-            QueryTriggerInteraction.Ignore
-        );
+        Gun gun = equipmentSlot.CurrentItem as Gun;
 
-        EquipmentItem nearestItem = null;
-        float nearestDistance = float.MaxValue;
-
-        foreach (Collider col in nearbyObjects)
-        {
-            EquipmentItem item =
-                col.GetComponentInParent<EquipmentItem>();
-
-            if (item == null || item.IsEquipped)
-                continue;
-
-            float distance = Vector3.Distance(
-                transform.position,
-                col.ClosestPoint(transform.position)
-            );
-
-            if (distance < nearestDistance)
-            {
-                nearestDistance = distance;
-                nearestItem = item;
-            }
-        }
-
-        return nearestItem;
+        if (gun != null)
+            gun.ToggleFireMode();
     }
 
     private void OnDrawGizmosSelected()

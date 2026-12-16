@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class Rock : EquipmentItem
 {
-    [SerializeField] private float throwForce = 5f;
+    [SerializeField] private float throwForce = 8f;
 
     public override void Use()
     {
@@ -11,7 +11,7 @@ public class Rock : EquipmentItem
         if (slot == null)
             return;
 
-        Vector3 direction = slot.transform.forward;
+        Vector3 direction = -slot.transform.forward + Vector3.down;
 
         slot.Unequip();
 
